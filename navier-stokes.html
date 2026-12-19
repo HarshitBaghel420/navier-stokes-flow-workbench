@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navier–Stokes | Flow notebook</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#142e39;font:15px/1.5 system-ui,sans-serif}main{max-width:1150px;margin:auto;padding:3vw}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0 0 10px}h1{font:normal clamp(34px,5vw,58px) Georgia;letter-spacing:-1.6px}h2{font:normal 26px Georgia}h3{font-size:16px}small,.note{font-size:13px;color:#516873}.tag{font:bold 11px monospace;letter-spacing:2px;text-transform:uppercase;color:#06756e;margin-bottom:10px}
+button,select,input{font:inherit;accent-color:#067b76;color:inherit}button,select{padding:8px 13px;border:1px solid #cad6d4;border-radius:8px;background:white;cursor:pointer}button:hover{border-color:#00867b}button[aria-pressed=true]{background:#153845;color:white}nav{justify-content:start;margin:14px 0 20px}
+.grid,.pair{display:grid;grid-template-columns:275px minmax(0,1fr);gap:16px}.pair{grid-template-columns:repeat(2,minmax(0,1fr))}article,aside,.card{padding:20px;background:white;border:1px solid #dbe3df;border-radius:15px;min-width:0}label{display:block;font-size:13px;font-weight:600;margin-top:13px}output,b{font-variant-numeric:tabular-nums}output{float:right;color:#006b65}input,select{width:100%}input{margin:7px 0 0}hr{border:0;border-top:1px solid #dfe5e4;margin:17px 0}
+.field{background:#0c2736;color:#effaff;border-radius:15px;padding:18px}.field button{background:#193e50;color:white;border-color:#547181;font-size:13px}.field .note{color:#bbd2dc}.field canvas{height:215px;touch-action:pan-y;cursor:crosshair}canvas{width:100%;height:163px;display:block}.stats{display:flex;gap:18px;flex-wrap:wrap;margin:12px 0 0}.stats span{flex:auto;font-size:13px}.stats b{display:block;font-size:18px;font-weight:550}
+.mt{margin-top:16px}.eq{font:20px/1.65 Georgia,serif;overflow-wrap:anywhere;margin:8px 0;color:#124b56}.eq button{font:inherit;padding:3px 8px;margin:2px}.detail{border-left:3px solid #129c91;padding:5px 12px;background:#eff8f5;margin:12px 0}summary{font-weight:600;cursor:pointer}details p{margin-top:10px}.warning{color:#9d3a09;font-weight:600}.bar{height:9px;background:#e5eceb;border-radius:6px;margin:6px 0 18px}.bar i{display:block;height:100%;border-radius:6px;background:#00877d}.bar:nth-of-type(even) i{background:#b96425}a{color:#006b65}footer{margin:20px 0} [hidden]{display:none!important}
+@media(max-width:810px){.grid{grid-template-columns:1fr}aside{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}aside>*{min-width:0}aside hr,aside h3,aside p{grid-column:1/-1}aside hr{margin:8px 0}article,aside,.card,.field{padding:14px}}@media(max-width:560px){.pair{grid-template-columns:1fr}aside{display:block}.stats b{font-size:16px}nav button{font-size:13px;padding:8px}.eq{font-size:18px}}
+</style>
+<main>
+<div class="tag">Fluid mechanics &nbsp; / &nbsp; Interactive notebook</div>
+<h1>Navier–Stokes in motion</h1>
+<nav><button id="lab" aria-pressed="true">01 &nbsp; Pipe flow</button><button id="papers" aria-pressed="false">02 &nbsp; Manuscript scales</button></nav>
+<section id="pipe">
+<div class="grid"><aside>
+<h3 class="row">Flow conditions <button id="reset">Reset</button></h3>
+<label>Fluid preset<select id="fluid"><option>Water</option><option>Air</option><option>Light oil</option><option>Custom</option></select></label>
+<label>Density ρ <output id="dr"></output><input id="rho" type="range" min="0" max="3.30103" step="any"></label>
+<label>Dynamic viscosity μ <output id="dm"></output><input id="mu" type="range" min="-2" max="2" step="any"></label>
+<p class="note">Approximate room-temperature values. Both sliders use logarithmic scales.</p>
+<hr><h3>Boundary conditions</h3>
+<label>Inlet <output id="di"></output><input type="range" id="pin" min="-10" max="10" step=".1" value="4"></label>
+<label>Outlet <output id="do"></output><input type="range" id="pout" min="-10" max="10" step=".1" value="0"></label>
+<p class="note">Gauge pressure in Pa. Swap high and low pressures to reverse the flow.</p>
+<label>Wall condition<select id="wall"><option>Stationary · no slip</option><option>Navier slip</option></select></label>
+<label id="slab" hidden>Slip length b <output id="db"></output><input id="slip" type="range" min="0" max="500" value="100"></label>
+<hr><p>Radius <b>2 mm</b> · Length <b>1 m</b><br><small>Horizontal circular pipe</small></p>
+</aside>
+<div>
+<div class="field">
+<div class="row"><h3>Axial section</h3><button id="play">Pause tracers</button></div>
+<div class="row note"><span>Blue → amber · pressure, −10 to +10 Pa</span><span id="speed"></span></div>
+<canvas id="flow" aria-label="Longitudinal pipe slice with moving velocity tracers and gauge pressure shading"></canvas>
+<div class="note">White streaks show signed motion. Radius exaggerated. Select a point to sample both fields.</div>
+<div class="stats" aria-live="polite"><span>Axial velocity<b id="uv"></b></span><span>Gauge pressure<b id="pv"></b></span><span>Volume flow Q<b id="qv"></b></span></div>
+</div>
+<div class="pair mt">
+<div class="card"><h3>Velocity across the pipe</h3><canvas id="vel" aria-label="Velocity versus signed transverse position"></canvas><label>Position y <output id="dy"></output><input id="y" type="range" min="-2" max="2" step=".01" value="0"></label></div>
+<div class="card"><h3>Pressure along the pipe</h3><canvas id="press" aria-label="Gauge pressure versus axial distance"></canvas><label>Distance x <output id="dx"></output><input id="x" type="range" min="0" max="1" step=".001" value=".35"></label></div>
+</div>
+<article class="mt"><div class="row"><b id="re"></b><span id="nu"></span></div><div class="note" id="regime"></div></article>
+</div></div>
+<article class="mt"><div class="tag">Momentum balance · SI units</div><h2>What drives the flow?</h2>
+<div class="eq" id="terms">ρ ( <button>∂ₜu</button> + <button>(u · ∇)u</button> ) = <button>−∇P</button> + <button>μΔu</button> + <button>ρf</button> &nbsp; <button>∇ · u = 0</button></div>
+<div id="role" class="detail" aria-live="polite"></div>
+<div class="pair"><div><h3>Pressure sets the driving force</h3><div class="eq">G = (Pᵢₙ − Pₒᵤₜ) / L<br>P(x) = Pᵢₙ − Gx</div><p id="grad"></p>Adding the same pressure to both ends shifts P everywhere and leaves the velocity unchanged.</div>
+<div><h3>Viscosity shapes the profile</h3><div class="eq">0 = G + μ (u″ + u′/r)<br>u(r) = G (R² − r² + 2bR) / (4μ)</div><p id="mean"></p>Here r = |y| on the slice. The wall obeys u(R) = −b u′(R). Slip adds a uniform velocity offset.</div></div>
+<hr><div class="eq">Q = πR² ū &nbsp; · &nbsp; ū = GR²(1 + 4b/R) / (8μ) &nbsp; · &nbsp; Re = 2ρR |ū| / μ</div>
+<p>At fixed pressures and dynamic viscosity, changing density changes Reynolds number and momentum diffusivity ν = μ/ρ. It leaves this steady velocity unchanged because acceleration vanishes.</p>
+<details open><summary>Exact solution and limits</summary><p>Steady, fully developed, axisymmetric flow of a constant-density Newtonian fluid with constant viscosity. Only the axial component is nonzero. The wall is impermeable and u′(0) = 0. End pressures refer to sections of an already developed flow, with the matching profile at the ends. There are no entrance effects or body forces. For air this assumes small pressure changes relative to atmospheric pressure and low speed.</p><p>Each adjustment selects a new steady solution. The tracers follow that field at the displayed playback scale. They do not model startup, turbulence or a transition between settings. The displayed pressure is dimensional. In the manuscripts p corresponds to P/ρ up to the chosen scaling and pressure reference.</p></details>
+</article></section>
+<section id="research" hidden>
+<article><div class="tag">Independent of pipe settings</div><h2>What changes as time runs out?</h2>
+<p>Compare the powers of remaining time reported in the supplied manuscripts. Each bar represents a scale factor relative to its value at τ = 1. Unknown constants and profile variations are omitted.</p>
+<label>Remaining time τ = 1 − t &nbsp; (T = 1) <output id="dt"></output><input type="range" min="0" max="6" step=".01" value="2" id="time"></label>
+<div class="row note"><span>τ = 1</span><span>Logarithmic time control</span><span>τ = 10⁻⁶</span></div></article>
+<div class="pair mt">
+<article><div class="tag">A · Unforced</div><h2>Alpöge &amp; Buckmaster</h2><p>Smooth, specially chosen initial data on ℝ³ or the periodic torus. Viscosity is normalized to one.</p>
+<div class="eq">∂ₜu + (u · ∇)u = Δu − ∇p<br>∇ · u = 0</div>
+<p class="note">§1, equations (1.1)–(1.5) and Theorem 1.1</p>
+<div id="ab"></div>
+<div class="eq">s = log(1/τ), &nbsp; y = x/√τ<br>u* = τ<sup>−½</sup> W(s,y), &nbsp; p* = τ<sup>−1</sup> q(s,y)</div>
+<p id="clock"></p><p>The prefactors rescale the reference profile. The theorem’s gradient norm ‖∇u‖₂ grows on the order of τ<sup>−¼</sup>. This is a spatial norm, distinct from a pointwise speed.</p>
+<details><summary>Profile equation and recurrence</summary><div class="eq">∂ₛW + ½W + ½(y · ∇)W − ΔW + (W · ∇)W + ∇q = 0<br>∇ · W = 0<br>W(s + S,y) = ℛ W(s,ℛ⁻¹y)</div><p>The extra linear and drift terms come from rescaling velocity and space. After an interval S in log time the profile repeats up to an orthogonal transformation ℛ. Remaining time is multiplied by e<sup>−S</sup>. Equation (1.3) bounds W and its gradient by constants times (1 + |y|)⁻¹ and (1 + |y|)⁻² respectively.</p></details></article>
+<article><div class="tag">B · Forced</div><h2>OpenAI</h2><p>Initially at rest on ℝ³ with specially constructed smooth forcing of compact support in space and time, for ν &gt; 0.</p>
+<div class="eq">∂ₜu + (u · ∇)u − νΔu + ∇p = f<br>∇ · u = 0, &nbsp; u(0) = 0</div>
+<p class="note">Theorem 1.1, equation (1.1) and §2, pp. 3–4</p>
+<div id="oa"></div>
+<label>Illustrative exponent h <output id="dh"></output><input type="range" min=".001" max=".0099" step=".0001" value=".005" id="h"></label>
+<p class="note">The manuscript fixes 0 &lt; h &lt; 0.01. This control explores the powers only.</p>
+<p id="ratio"></p><p>The leading vortex contracts faster radially than axially. Inward spiralling and axial outflow occur together. The radial velocity is O(τ<sup>−½</sup>), an upper bound.</p>
+<details open><summary>Why can energy stay bounded?</summary><div class="eq">E = ½ ∫ |u|² dV</div><p>Core volume scales like τ<sup>3/2−h</sup>. Multiplying by the squared characteristic speed gives τ<sup>1/2−3h</sup>, which tends to zero. The theorem reports bounded global ‖u‖₂ with unbounded lim sup ‖u‖∞ as t approaches 1. The core estimate alone cannot establish that theorem.</p></details></article></div>
+<article class="mt"><h3>Reading the scales</h3><p>Bars share a logarithmic axis from 10⁻¹⁰ to 10⁶. The tick marks 1×. At τ = 1 the factors are normalized references, even though the forced solution starts from rest. The asymptotic laws describe the approach to zero remaining time.</p>
+<h3>What the plots leave out</h3><p>These are manuscript claims. The powers alone cannot determine velocity vectors, pressure maps or particle paths. For A, reconstructing and verifying the profile requires the approximate profile coefficients, certificate bounds and validated calculations in §7 and the appendices. For B, the vortex scales omit the oscillatory pulses, corrections and force needed for cancellation of the momentum residual. No full field or certificate has been reconstructed or independently verified here.</p><p>Finite samples cannot display infinity or prove a limit. The pipe has walls and a steady pressure drive. Neither construction predicts that ordinary pipe flow develops a singularity.</p></article>
+</section>
+<footer class="note">Source manuscripts &nbsp; · &nbsp; Alpöge &amp; Buckmaster, <i>Finite-Time Blow-Up for the Navier–Stokes Equations</i> &nbsp; · &nbsp; OpenAI, <i>Finite Time Blowup for Navier–Stokes</i></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),v=id=>Number($(id).value),put=(id,t)=>$(id).textContent=t;
+const fmt=n=>Math.abs(n)<1e-14?'0':Math.abs(n)<.001||Math.abs(n)>=10000?n.toExponential(2):String(+n.toPrecision(4));
+const R=.002,terms=[...$('terms').children];
+let G,a,b,m,d,U,M,X,Y,P,role=2,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,phase=0,last=0;
+function preset(){
+ let p=[[998,1],[1.204,.0181],[850,30]][$('fluid').selectedIndex];
+ if(p){$('rho').value=Math.log10(p[0]);$('mu').value=Math.log10(p[1])}
+ update()
+}
+function update(){
+ d=10**v('rho');m=10**v('mu')/1000;a=v('pin');G=a-v('pout');
+ $('slab').hidden=!$('wall').selectedIndex;b=$('slab').hidden?0:v('slip')*1e-6;
+ U=y=>G*(R*R-(y*.001)**2+2*b*R)/(4*m);P=x=>a-G*x;
+ M=G*R*R*(1+4*b/R)/(8*m);X=v('x');Y=v('y');
+ let re=2*d*R*Math.abs(M)/m;
+ for(let [id,n,u] of [['dr',d,'kg/m³'],['dm',m*1000,'mPa·s'],['di',a,'Pa'],['do',v('pout'),'Pa'],['db',b*1e6,'μm'],['uv',U(Y),'m/s'],['pv',P(X),'Pa'],['qv',Math.PI*R*R*M*1e6,'mL/s'],['dy',Y,'mm'],['dx',X,'m']])put(id,fmt(n)+' '+u)
+ put('nu','ν = '+fmt(m/d)+' m²/s');put('re','Re = '+fmt(re));
+ put('regime',re>=2300?'High Re for a laminar model. The exact profile remains visible, but real flow may transition or become turbulent.':G===0?'Equal end pressures give zero velocity.':'Below the usual no-slip pipe transition guide of Re ≈ 2300. '+(b?'Slip can change stability.':'This is a guide, not a guarantee.'));
+ $('regime').className=re>=2300?'warning':'note';
+ put('grad','G = '+fmt(G)+' Pa/m. The pressure gradient is '+fmt(-G)+' Pa/m.');
+ put('mean','Center speed '+fmt(Math.abs(U(0)))+' m/s · wall speed '+fmt(Math.abs(U(2)))+' m/s · signed mean '+fmt(M)+' m/s.');
+ put('speed',G?'Playback '+fmt(rate())+'×':'At rest')
+ put('play',playing?'Pause tracers':'Play tracers')
+ explain();draw()
+}
+function explain(){
+ terms.forEach((el,i)=>el.setAttribute('aria-pressed',i===role));
+ put('role',[
+ 'Local acceleration · 0 N/m³ after multiplying by ρ. The velocity at a fixed point is constant in time.',
+ 'Advection · 0 N/m³. Parcels move along x where the profile does not change. There is no radial motion to carry them across the shear.',
+ 'Pressure force · '+fmt(G)+' N/m³ along x. The negative gradient points toward lower pressure.',
+ 'Viscous force · '+fmt(-G)+' N/m³ along x. Radial diffusion of axial momentum exactly balances the pressure force. Δ is the spatial Laplacian.',
+ 'Body force · 0 N/m³. Here f is imposed acceleration per unit mass. The pressure drop acts through the ends.',
+ 'Incompressibility · 0 s⁻¹. With no transverse flow and ∂ₓu = 0, every cross-section carries the same volume per second.'
+ ][role])
+}
+terms.forEach((el,i)=>el.onclick=()=>{role=i;explain()})
+function context(id){
+ let el=$(id),w=el.clientWidth,h=el.clientHeight,k=devicePixelRatio||1;
+ if(el.width!==Math.round(w*k)||el.height!==Math.round(h*k)){el.width=Math.round(w*k);el.height=Math.round(h*k)}
+ let c=el.getContext('2d');c.setTransform(k,0,0,k,0,0);c.clearRect(0,0,w,h);c.font='12px system-ui';return [c,w,h]
+}
+function line(c,x,y,z,t,color,width=1){
+ c.beginPath();c.moveTo(x,y);c.lineTo(z,t);c.strokeStyle=color;c.lineWidth=width;c.stroke()
+}
+function dot(c,x,y){c.beginPath();c.arc(x,y,5,0,7);c.fillStyle='#102d3b';c.fill();c.strokeStyle='white';c.lineWidth=2;c.stroke()}
+function rate(){return G?Math.min(1000,.32/Math.abs(U(0))):1}
+function flow(){
+ let [c,w,h]=context('flow'),l=12,r=w-12,W=r-l;
+ let color=p=>'rgb('+(102+6*p)+','+(120+1.2*p)+','+(126-8*p)+')';
+ let g=c.createLinearGradient(l,0,r,0);g.addColorStop(0,color(a));g.addColorStop(1,color(P(1)));
+ c.fillStyle=g;c.fillRect(l,36,W,144);
+ for(let j of [34,182])line(c,l,j,r,j,'#abc8ce',4)
+ c.save();c.beginPath();c.rect(l,36,W,144);c.clip()
+ for(let i=-8;i<=8;i++){
+ let y=108+i*8,u=U(i/4.5),s=G?u/Math.abs(U(0)):0;
+ for(let k=-1;k<=5;k++){
+ let z=l+W*((k+((i*i*.713+phase*s)%1+1)%1)/5);
+ line(c,z-29*s,y,z,y,'#ffffffb0',1.6);c.fillStyle='white';c.beginPath();c.arc(z,y,1.9,0,7);c.fill()
+ }}
+ c.restore();
+ let xx=l+W*X,yy=108-36*Y;
+ c.setLineDash([4,4]);line(c,xx,36,xx,180,'#fff');line(c,l,yy,r,yy,'#fff');c.setLineDash([]);dot(c,xx,yy)
+ c.fillStyle='#eefaff';c.fillText('In · '+fmt(a)+' Pa',l,21);c.textAlign='right';c.fillText('Out · '+fmt(P(1))+' Pa',r,21);
+ c.textAlign='center';c.fillText(G>0?'→  +x':G<0?'←  −x':'Still',w/2,21);c.fillText('0 m',l+12,205);c.fillText('1 m',r-12,205);
+ c.fillText('Diameter 4 mm',w/2,205)
+}
+function graph(isU){
+ let [c,w,h]=context(isU?'vel':'press'),f=isU?U:P,min=isU?-2:0,max=isU?2:1,z=isU?Y:X;
+ let low=Math.min(0,f(min),f(max),f(0)),high=Math.max(0,f(min),f(max),f(0));
+ if(low===high){low=-1;high=1}
+ const px=x=>72+(w-87)*(x-min)/(max-min),py=y=>124-94*(y-low)/(high-low);
+ c.fillStyle='#45616c';c.fillText(isU?'u  (m/s)':'P  (Pa)',3,14);c.textAlign='right';c.fillText(isU?'y  (mm)':'x  (m)',w-5,14)
+ for(let i=0;i<=4;i++){
+ let n=low+(high-low)*i/4,x=min+(max-min)*i/4;
+ line(c,72,py(n),w-15,py(n),'#dbe4e5');c.textAlign='right';c.fillText(fmt(n),66,py(n)+4);
+ c.textAlign='center';c.fillText(fmt(x),px(x),146)
+ }
+ line(c,72,30,72,124,'#9db1b6');line(c,72,py(0),w-15,py(0),'#9db1b6')
+ c.beginPath();for(let i=0;i<=100;i++){let x=min+(max-min)*i/100;c.lineTo(px(x),py(f(x)))}
+ c.strokeStyle=isU?'#008477':'#bc5b20';c.lineWidth=2.7;c.stroke();
+ line(c,px(z),30,px(z),124,'#667e86');dot(c,px(z),py(f(z)))
+}
+function draw(){if(!$('pipe').hidden){flow();graph(true);graph(false)}}
+function frame(t){
+ if(playing&&!$('pipe').hidden&&G){phase+=Math.min(.05,(t-last)/1000)*rate()*Math.abs(U(0))*5;flow()}
+ last=t;requestAnimationFrame(frame)
+}
+$('flow').onpointerdown=e=>{
+ let box=e.target.getBoundingClientRect();$('x').value=(e.clientX-box.left-12)/(box.width-24);$('y').value=(108-e.clientY+box.top)/36;update()
+}
+$('play').onclick=()=>{playing=!playing;update()}
+$('reset').onclick=()=>{for(let id of ['pin','pout','x','y','slip'])$(id).value=$(id).defaultValue;$('wall').selectedIndex=$('fluid').selectedIndex=0;phase=0;preset()}
+$('fluid').onchange=preset;
+for(let id of ['rho','mu','pin','pout','wall','slip','x','y'])$(id).oninput=()=>{if(id==='rho'||id==='mu')$('fluid').selectedIndex=3;update()}
+function powers(){
+ let e=v('time'),h=v('h'),tau=10**(-e);
+ put('dt',fmt(tau));put('dh',fmt(h));put('clock','Log time s = '+fmt(e*Math.LN10)+'.');
+ put('ratio','Radial / axial scale factor = τʰ ≈ '+fmt(tau**h)+'.');
+ function bars(id,items){
+ $(id).innerHTML=items.map(([name,p])=>'<div class="row note"><span>'+name+'</span><b>'+fmt(tau**p)+'×</b></div><div class="bar" style="position:relative"><i style="width:'+((10-e*p)*6.25)+'%"></i><span style="position:absolute;left:62.5%;top:-2px;height:13px;border-left:2px solid #153845"></span></div>').join('')
+ }
+ bars('ab',[['Length · √τ',.5],['Velocity prefactor · τ⁻¹ᐟ²',-.5],['Pressure prefactor · τ⁻¹',-1],['Gradient norm · τ⁻¹ᐟ⁴',-.25]])
+ bars('oa',[['Radius · √τ',.5],['Axial length · τ<sup>½−h</sup>',.5-h],['Swirl & axial speed · τ<sup>−½−h</sup>',-.5-h],['Core energy · τ<sup>½−3h</sup>',.5-3*h]])
+}
+$('time').oninput=$('h').oninput=powers;
+for(let id of ['lab','papers'])$(id).onclick=()=>{let research=id==='papers';$('pipe').hidden=research;$('research').hidden=!research;$('lab').setAttribute('aria-pressed',!research);$('papers').setAttribute('aria-pressed',research);draw()}
+window.addEventListener('resize',draw);preset();powers();requestAnimationFrame(frame)
+</script></html>
